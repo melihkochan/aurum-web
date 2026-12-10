@@ -369,33 +369,41 @@ export function OverviewSection({
                 </ResponsiveContainer>
               </div>
 
-              <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-1">
-                {catShares.map((s, idx) => {
-                  const active = s.categoryId === activeCategoryId;
-                  return (
-                    <button
-                      key={s.categoryId}
-                      type="button"
-                      onClick={() => setSelectedCategoryId(s.categoryId)}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs cursor-pointer transition"
-                      style={{
-                        backgroundColor: active ? 'var(--gold-soft)' : 'transparent',
-                        border: active ? '1px solid var(--gold-border)' : '1px solid transparent',
-                      }}
-                    >
-                      <span className="flex items-center gap-2 truncate font-semibold">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
-                        />
-                        <span className="truncate">{s.name}</span>
-                      </span>
-                      <span className="tabular font-bold shrink-0">
-                        %{Math.round(s.share * 100)} · {formatMoney(s.amountMinor, { hidden })}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="relative">
+                <div className="aurum-scroll flex flex-col gap-1.5 max-h-52 overflow-y-auto pr-2 pb-3">
+                  {catShares.map((s, idx) => {
+                    const active = s.categoryId === activeCategoryId;
+                    return (
+                      <button
+                        key={s.categoryId}
+                        type="button"
+                        onClick={() => setSelectedCategoryId(s.categoryId)}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs cursor-pointer transition"
+                        style={{
+                          backgroundColor: active ? 'var(--gold-soft)' : 'transparent',
+                          border: active ? '1px solid var(--gold-border)' : '1px solid transparent',
+                        }}
+                      >
+                        <span className="flex items-center gap-2 truncate font-semibold">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
+                          />
+                          <span className="truncate">{s.name}</span>
+                        </span>
+                        <span className="tabular font-bold shrink-0">
+                          %{Math.round(s.share * 100)} · {formatMoney(s.amountMinor, { hidden })}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {catShares.length > 5 ? (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-6"
+                    style={{ background: 'linear-gradient(to bottom, transparent, var(--surface))' }}
+                  />
+                ) : null}
               </div>
             </div>
           )}
@@ -408,7 +416,7 @@ export function OverviewSection({
               <div className="text-xs font-bold" style={{ color: 'var(--gold)' }}>
                 {catName(activeCategoryId)} — Alt Kalem / Ürün Kırılımı
               </div>
-              <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto">
+              <div className="aurum-scroll flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1.5">
                 {subShares.map((sub) => (
                   <div key={sub.label} className="flex items-center justify-between text-xs gap-2">
                     <span className="truncate">
