@@ -69,43 +69,87 @@ export function getWebDeviceLabel(): string {
   return `${browser} · ${os}`;
 }
 
+const NOTIFIED_WEB_DEVICES_KEY = 'aurum-notified-web-devices';
+const heartbeatInFlight = new Map<string, Promise<{ revoked: boolean }>>();
+const notifiedWebDeviceKeys = new Set<string>();
+const dispatchDedupe = new Map<string, number>();
+
+function hasNotifiedWebDevice(cacheKey: string): boolean {
+  if (notifiedWebDeviceKeys.has(cacheKey)) return true;
+  try {
+    const raw = sessionStorage.getItem(NOTIFIED_WEB_DEVICES_KEY);
+    if (!raw) return false;
+    const arr = JSON.parse(raw) as unknown;
+    return Array.isArray(arr) && arr.includes(cacheKey);
+  } catch {
+    return false;
+  }
+}
+
+function markNotifiedWebDevice(cacheKey: string): void {
+  notifiedWebDeviceKeys.add(cacheKey);
+  try {
+    const raw = sessionStorage.getItem(NOTIFIED_WEB_DEVICES_KEY);
+    const arr = raw ? (JSON.parse(raw) as unknown) : [];
+    const list = Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [];
+    if (!list.includes(cacheKey)) {
+      list.push(cacheKey);
+      sessionStorage.setItem(NOTIFIED_WEB_DEVICES_KEY, JSON.stringify(list.slice(-20)));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function heartbeatWebDevice(userId: string): Promise<{ revoked: boolean }> {
   if (!supabase) return { revoked: false };
   const deviceKey = getWebDeviceKey();
-  const { data: existing, error: selErr } = await supabase
-    .from('active_devices')
-    .select('id, revoked_at')
-    .eq('user_id', userId)
-    .eq('device_key', deviceKey)
-    .maybeSingle();
+  const cacheKey = `${userId}:${deviceKey}`;
+  const inflight = heartbeatInFlight.get(cacheKey);
+  if (inflight) return inflight;
 
-  if (isMissingSchemaError(selErr)) return { revoked: false };
-  if (existing?.revoked_at) return { revoked: true };
+  const task = (async (): Promise<{ revoked: boolean }> => {
+    const { data: existing, error: selErr } = await supabase
+      .from('active_devices')
+      .select('id, revoked_at')
+      .eq('user_id', userId)
+      .eq('device_key', deviceKey)
+      .maybeSingle();
 
-  const label = getWebDeviceLabel();
-  await supabase.from('active_devices').upsert(
-    {
-      user_id: userId,
-      device_key: deviceKey,
-      device_label: label,
-      platform: 'web',
-      last_seen_at: new Date().toISOString(),
-      revoked_at: null,
-    },
-    { onConflict: 'user_id,device_key' },
-  );
+    if (isMissingSchemaError(selErr)) return { revoked: false };
+    if (existing?.revoked_at) return { revoked: true };
 
-  if (!existing) {
-    void dispatchPushEvent({
-      scope: 'self',
-      category: 'device',
-      title: 'Yeni Web Oturumu Açıldı',
-      body: `${label} ile Aurum Web oturumu başlatıldı.`,
-      route: '/ayarlar',
-    });
-  }
+    const label = getWebDeviceLabel();
+    await supabase.from('active_devices').upsert(
+      {
+        user_id: userId,
+        device_key: deviceKey,
+        device_label: label,
+        platform: 'web',
+        last_seen_at: new Date().toISOString(),
+        revoked_at: null,
+      },
+      { onConflict: 'user_id,device_key' },
+    );
 
-  return { revoked: false };
+    if (!existing && !hasNotifiedWebDevice(cacheKey)) {
+      markNotifiedWebDevice(cacheKey);
+      void dispatchPushEvent({
+        scope: 'self',
+        category: 'device',
+        title: 'Yeni Web Oturumu Açıldı',
+        body: `${label} ile Aurum Web oturumu başlatıldı.`,
+        route: '/ayarlar',
+      });
+    }
+
+    return { revoked: false };
+  })().finally(() => {
+    heartbeatInFlight.delete(cacheKey);
+  });
+
+  heartbeatInFlight.set(cacheKey, task);
+  return task;
 }
 
 export async function fetchActiveDevices(userId: string): Promise<ActiveDevice[]> {
@@ -357,6 +401,17 @@ export async function dispatchPushEvent(input: {
   route?: string;
 }): Promise<void> {
   if (!supabase) return;
+  const now = Date.now();
+  for (const [k, ts] of dispatchDedupe.entries()) {
+    if (now - ts >= 10_000) dispatchDedupe.delete(k);
+  }
+  const dedupeKey = `${input.scope ?? 'self'}|${input.roomId ?? ''}|${input.category}|${input.title.trim().toLowerCase()}|${input.body.trim().toLowerCase()}`;
+  const prev = dispatchDedupe.get(dedupeKey);
+  if (prev !== undefined && now - prev < 10_000) {
+    return;
+  }
+  dispatchDedupe.set(dedupeKey, now);
+
   try {
     const { error } = await supabase.functions.invoke('push-dispatch', { body: input });
     if (!error) return;
