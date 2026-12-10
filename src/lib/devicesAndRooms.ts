@@ -24,18 +24,33 @@ export async function sha256Hex(text: string): Promise<string> {
     .join('');
 }
 
+const WEB_DEVICE_KEY_STORAGE = 'aurum-web-device-key';
+
+function createWebDeviceKey(): string {
+  return `web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export function getWebDeviceKey(): string {
-  const KEY = 'aurum-web-device-key';
   try {
-    let existing = localStorage.getItem(KEY);
+    let existing = localStorage.getItem(WEB_DEVICE_KEY_STORAGE);
     if (!existing) {
-      existing = `web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-      localStorage.setItem(KEY, existing);
+      existing = createWebDeviceKey();
+      localStorage.setItem(WEB_DEVICE_KEY_STORAGE, existing);
     }
     return existing;
   } catch {
     return 'web_browser';
   }
+}
+
+export function rotateWebDeviceKey(): string {
+  const fresh = createWebDeviceKey();
+  try {
+    localStorage.setItem(WEB_DEVICE_KEY_STORAGE, fresh);
+  } catch {
+    // ignore storage errors
+  }
+  return fresh;
 }
 
 export function getWebDeviceLabel(): string {
@@ -121,6 +136,19 @@ export async function revokeActiveDevice(userId: string, id: string): Promise<vo
     .eq('user_id', userId)
     .eq('id', id);
   if (error && !isMissingSchemaError(error)) throw new Error(error.message);
+}
+
+export async function revokeActiveDeviceByKey(userId: string, deviceKey: string): Promise<void> {
+  if (!supabase || !deviceKey) return;
+  try {
+    await supabase
+      .from('active_devices')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .eq('device_key', deviceKey);
+  } catch {
+    // non-fatal during sign-out
+  }
 }
 
 /* --------------------- Shared Debt Rooms --------------------- */

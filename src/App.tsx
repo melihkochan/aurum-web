@@ -68,6 +68,8 @@ import {
   joinSharedRoom,
   markAllNotificationsRead,
   revokeActiveDevice,
+  revokeActiveDeviceByKey,
+  rotateWebDeviceKey,
   updateSharedRoomMember,
 } from './lib/devicesAndRooms';
 import { accountBalances, computeHoldings, netWorth, todayISO, valueHoldings } from './lib/engine';
@@ -248,7 +250,10 @@ export default function App() {
   const [loadingData, setLoadingData] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [toast, setToast] = useState<{ tone: 'success' | 'error' | 'info'; message: string } | null>(null);
-  const currentDeviceKey = useMemo(() => getWebDeviceKey(), []);
+  const [currentDeviceKey, setCurrentDeviceKey] = useState(() => getWebDeviceKey());
+  const [authNotice, setAuthNotice] = useState('');
+  const sessionStateRef = useRef<'init' | 'signed-out' | 'signed-in'>('init');
+  const revokingRef = useRef(false);
   const silentTimerRef = useRef<number | null>(null);
   const [market, setMarket] = useState<MarketSnapshot>({
     prices: SAMPLE_PRICES,
@@ -271,11 +276,48 @@ export default function App() {
       setAuthReady(true);
       return;
     }
+    const urlHasAuthCallback =
+      typeof window !== 'undefined' &&
+      (window.location.hash.includes('access_token=') || window.location.search.includes('code='));
+
     supabase.auth.getSession().then(({ data: s }) => {
-      setSession(s.session);
-      setAuthReady(true);
+      if (sessionStateRef.current === 'init') {
+        if (urlHasAuthCallback && s.session) {
+          setCurrentDeviceKey(rotateWebDeviceKey());
+        }
+        sessionStateRef.current = s.session ? 'signed-in' : 'signed-out';
+        setSession(s.session);
+        setAuthReady(true);
+      }
     });
     const { data: sub } = supabase.auth.onAuthStateChange((ev, nextSession) => {
+      if (ev === 'INITIAL_SESSION') {
+        if (urlHasAuthCallback && nextSession) {
+          setCurrentDeviceKey(rotateWebDeviceKey());
+        }
+        sessionStateRef.current = nextSession ? 'signed-in' : 'signed-out';
+        setSession(nextSession);
+        setAuthReady(true);
+        return;
+      }
+      if (ev === 'SIGNED_OUT') {
+        sessionStateRef.current = 'signed-out';
+        revokingRef.current = false;
+        setSession(null);
+        return;
+      }
+      if (ev === 'SIGNED_IN' && nextSession) {
+        if (sessionStateRef.current === 'signed-out') {
+          setCurrentDeviceKey(rotateWebDeviceKey());
+        }
+        sessionStateRef.current = 'signed-in';
+        revokingRef.current = false;
+        setAuthNotice('');
+        setDemoMode(false);
+        setSession(nextSession);
+        return;
+      }
+      sessionStateRef.current = nextSession ? 'signed-in' : 'signed-out';
       setSession(nextSession);
       if (nextSession) setDemoMode(false);
       if (ev === 'PASSWORD_RECOVERY') {
@@ -294,15 +336,18 @@ export default function App() {
 
   const loadRemote = useCallback(
     async (userId: string, fallbackName?: string, opts?: { silent?: boolean }) => {
+      if (revokingRef.current) return;
       const silent = Boolean(opts?.silent);
       if (!silent) setLoadingData(true);
       setSyncError('');
       try {
         const hb = await heartbeatWebDevice(userId);
         if (hb.revoked) {
-          if (supabase) await supabase.auth.signOut();
+          revokingRef.current = true;
+          setCurrentDeviceKey(rotateWebDeviceKey());
+          setAuthNotice('Bu cihazın oturumu uzaktan kapatıldı. İstediğin zaman tekrar giriş yapabilirsin.');
           setData(null);
-          showToast('Bu cihazın oturumu uzaktan kapatıldı.', 'info');
+          if (supabase) await supabase.auth.signOut({ scope: 'local' });
           return;
         }
         const [snap, devList, roomRes, alertRes, eventList] = await Promise.all([
@@ -398,11 +443,18 @@ export default function App() {
   };
 
   const signOut = async () => {
+    const uidActive = session?.user?.id;
+    const keyActive = getWebDeviceKey();
     setDemoMode(false);
     setData(null);
     setDevices([]);
     setRooms([]);
-    if (supabase) await supabase.auth.signOut();
+    setAuthNotice('');
+    if (uidActive) {
+      await revokeActiveDeviceByKey(uidActive, keyActive).catch(() => {});
+    }
+    setCurrentDeviceKey(rotateWebDeviceKey());
+    if (supabase) await supabase.auth.signOut({ scope: 'local' });
   };
 
   const refreshAll = async () => {
@@ -835,6 +887,8 @@ export default function App() {
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onDemoEnter={enterDemo}
+        notice={authNotice}
+        onDismissNotice={() => setAuthNotice('')}
       />
     );
   }

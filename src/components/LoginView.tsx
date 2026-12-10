@@ -26,6 +26,8 @@ interface LoginViewProps {
   theme: ThemePref;
   onToggleTheme: () => void;
   onDemoEnter: () => void;
+  notice?: string;
+  onDismissNotice?: () => void;
 }
 
 function localizeAuthError(message: string): string {
@@ -54,7 +56,7 @@ function localizeAuthError(message: string): string {
   return message;
 }
 
-export function LoginView({ theme, onToggleTheme, onDemoEnter }: LoginViewProps) {
+export function LoginView({ theme, onToggleTheme, onDemoEnter, notice, onDismissNotice }: LoginViewProps) {
   const [mode, setMode] = useState<AuthMode>('signin');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -112,20 +114,26 @@ export function LoginView({ theme, onToggleTheme, onDemoEnter }: LoginViewProps)
       }
     }, 1000);
 
+    let polling = false;
     const poller = window.setInterval(async () => {
-      if (cancelled) return;
-      const res = await claimQrSession(qrSession.id, qrSession.claimSecret);
-      if (cancelled) return;
-      if (res.status === 'approved' && res.tokenHash) {
-        window.clearInterval(poller);
-        window.clearInterval(countdown);
-        const verifyErr = await completeQrLogin(res.tokenHash);
-        if (verifyErr && !cancelled) {
-          setError(localizeAuthError(verifyErr));
-          setQrStatus('error');
+      if (cancelled || polling) return;
+      polling = true;
+      try {
+        const res = await claimQrSession(qrSession.id, qrSession.claimSecret);
+        if (cancelled) return;
+        if (res.status === 'approved' && res.tokenHash) {
+          window.clearInterval(poller);
+          window.clearInterval(countdown);
+          const verifyErr = await completeQrLogin(res.tokenHash);
+          if (verifyErr && !cancelled) {
+            setError(localizeAuthError(verifyErr));
+            setQrStatus('error');
+          }
+        } else if (res.status === 'expired') {
+          setQrStatus('expired');
         }
-      } else if (res.status === 'expired') {
-        setQrStatus('expired');
+      } finally {
+        polling = false;
       }
     }, 2000);
 
@@ -140,6 +148,7 @@ export function LoginView({ theme, onToggleTheme, onDemoEnter }: LoginViewProps)
     setMode(next);
     setError('');
     setInfo('');
+    onDismissNotice?.();
     setNeedsVerify(false);
     if (next !== 'magic') {
       setOtpSent(false);
@@ -153,6 +162,7 @@ export function LoginView({ theme, onToggleTheme, onDemoEnter }: LoginViewProps)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    onDismissNotice?.();
     if (!supabase || !isSupabaseConfigured) {
       setError('Bulut bağlantı ayarları eksik (.env).');
       return;
@@ -349,6 +359,16 @@ export function LoginView({ theme, onToggleTheme, onDemoEnter }: LoginViewProps)
             className="aurum-card w-full max-w-md p-7 flex flex-col gap-5"
             style={{ boxShadow: 'var(--shadow)' }}
           >
+            {notice ? (
+              <div
+                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold flex items-start gap-2"
+                style={{ backgroundColor: 'var(--gold-soft)', color: 'var(--gold)', border: '1px solid var(--gold-border)' }}
+              >
+                <ShieldCheck size={15} className="shrink-0 mt-0.5" />
+                <span>{notice}</span>
+              </div>
+            ) : null}
+
             {mode !== 'forgot' ? (
               <div
                 className="grid grid-cols-4 gap-1 p-1 rounded-xl"
