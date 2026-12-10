@@ -28,6 +28,7 @@ interface LoginViewProps {
   onDemoEnter: () => void;
   notice?: string;
   onDismissNotice?: () => void;
+  onNavigatePublic?: (path: '/gizlilik' | '/destek') => void;
 }
 
 function localizeAuthError(message: string): string {
@@ -56,7 +57,7 @@ function localizeAuthError(message: string): string {
   return message;
 }
 
-export function LoginView({ theme, onToggleTheme, onDemoEnter, notice, onDismissNotice }: LoginViewProps) {
+export function LoginView({ theme, onToggleTheme, onDemoEnter, notice, onDismissNotice, onNavigatePublic }: LoginViewProps) {
   const [mode, setMode] = useState<AuthMode>('signin');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -656,6 +657,34 @@ export function LoginView({ theme, onToggleTheme, onDemoEnter, notice, onDismiss
               <Sparkles size={14} style={{ color: 'var(--gold)' }} />
               <span>Örnek Hesapla İncele</span>
             </button>
+
+            <div className="flex items-center justify-center gap-3 pt-1 text-[11px]" style={{ color: 'var(--muted)' }}>
+              <a
+                href="/gizlilik"
+                onClick={(e) => {
+                  if (!onNavigatePublic || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigatePublic('/gizlilik');
+                }}
+                className="hover:underline"
+                style={{ color: 'var(--muted)' }}
+              >
+                Gizlilik Politikası
+              </a>
+              <span>·</span>
+              <a
+                href="/destek"
+                onClick={(e) => {
+                  if (!onNavigatePublic || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigatePublic('/destek');
+                }}
+                className="hover:underline"
+                style={{ color: 'var(--muted)' }}
+              >
+                Destek &amp; İletişim
+              </a>
+            </div>
           </div>
         </div>
       </div>

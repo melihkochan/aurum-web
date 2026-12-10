@@ -27,6 +27,7 @@ import { DocumentsSection, NotesAndWatchlistSection } from './components/DocsAnd
 import { LoginView } from './components/LoginView';
 import { Modal } from './components/Modal';
 import { OverviewSection } from './components/OverviewSection';
+import { PublicLegalPages, type PublicPage } from './components/PublicLegalPages';
 import { ActiveDevicesSection, SharedRoomsSection } from './components/SharedRoomsAndDevicesSections';
 import { TransactionsSection } from './components/TransactionsSection';
 import {
@@ -212,6 +213,14 @@ function buildDemoRooms(): SharedRoom[] {
   ];
 }
 
+function resolvePublicRoute(pathname: string): PublicPage | 'not-found' | null {
+  const p = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  if (p === '/' || p === '/index.html') return null;
+  if (p === '/gizlilik' || p === '/privacy') return 'privacy';
+  if (p === '/destek' || p === '/support') return 'support';
+  return 'not-found';
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -230,12 +239,11 @@ export default function App() {
       return '';
     }
   });
-  const [notFoundRoute, setNotFoundRoute] = useState<boolean>(() => {
+  const [routeState, setRouteState] = useState<PublicPage | 'not-found' | null>(() => {
     try {
-      const p = window.location.pathname;
-      return p !== '/' && p !== '/index.html';
+      return resolvePublicRoute(window.location.pathname);
     } catch {
-      return false;
+      return null;
     }
   });
   const [nav, setNav] = useState<NavKey>(() => (initialInviteCode ? 'shared' : 'overview'));
@@ -266,6 +274,18 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    const onPop = () => setRouteState(resolvePublicRoute(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const navigatePublic = useCallback((path: '/' | '/gizlilik' | '/destek') => {
+    window.history.pushState(null, '', path);
+    setRouteState(resolvePublicRoute(path));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   useEffect(() => {
     fetchLiveMarketSnapshot().then(setMarket);
@@ -866,15 +886,19 @@ export default function App() {
     return { balances, valued, nw };
   }, [data, market.prices]);
 
-  if (notFoundRoute) {
+  if (routeState === 'privacy' || routeState === 'support') {
     return (
-      <GlitchNotFound
-        onBack={() => {
-          window.history.replaceState(null, '', '/');
-          setNotFoundRoute(false);
-        }}
+      <PublicLegalPages
+        page={routeState}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onNavigate={navigatePublic}
       />
     );
+  }
+
+  if (routeState === 'not-found') {
+    return <GlitchNotFound onBack={() => navigatePublic('/')} />;
   }
 
   if (!authReady) {
@@ -889,6 +913,7 @@ export default function App() {
         onDemoEnter={enterDemo}
         notice={authNotice}
         onDismissNotice={() => setAuthNotice('')}
+        onNavigatePublic={navigatePublic}
       />
     );
   }
