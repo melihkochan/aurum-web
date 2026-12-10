@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg: #101113;
+  --surface: #191a1d;
+  --surface2: #222327;
+  --surface3: #2a2b30;
+  --text: #f3f1eb;
+  --muted: #92939a;
+  --border: #27282d;
+  --border-strong: #34353c;
+  --gold: #d6bd8a;
+  --gold-soft: rgba(214, 189, 138, 0.13);
+  --gold-border: rgba(214, 189, 138, 0.28);
+  --on-gold: #14120e;
+  --pos: #4db68a;
+  --pos-soft: rgba(77, 182, 138, 0.13);
+  --neg: #d96b6b;
+  --neg-soft: rgba(217, 107, 107, 0.13);
+  --warning: #d9a05b;
+  --warning-soft: rgba(217, 160, 91, 0.14);
+  --fx: #6a9fd8;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="light"] {
+  --bg: #f7efe2;
+  --surface: #fffbf4;
+  --surface2: #efe3d0;
+  --surface3: #e4d2b8;
+  --text: #3e2a1f;
+  --muted: #6b4426;
+  --border: #dfceb8;
+  --border-strong: #c9b294;
+  --gold: #9a5f31;
+  --gold-soft: rgba(160, 103, 58, 0.13);
+  --gold-border: rgba(160, 103, 58, 0.34);
+  --on-gold: #fffbf4;
+  --pos: #1e7a56;
+  --pos-soft: rgba(30, 122, 86, 0.12);
+  --neg: #b83b3b;
+  --neg-soft: rgba(184, 59, 59, 0.12);
+  --warning: #9e631d;
+  --warning-soft: rgba(158, 99, 29, 0.13);
+  --fx: #2c5e96;
+  --shadow: 0 10px 26px rgba(62, 42, 31, 0.08);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .aurum-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+
+  .aurum-input {
+    width: 100%;
+    background-color: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 13.5px;
+    outline: none;
+    transition: border-color 140ms ease;
+  }
+
+  .aurum-input:focus {
+    border-color: var(--gold);
+  }
+
+  .aurum-btn-gold {
+    background-color: var(--gold);
+    color: var(--on-gold);
+    border-radius: 10px;
+    font-weight: 700;
+    transition: opacity 140ms ease, transform 120ms ease;
+  }
+
+  .aurum-btn-gold:hover {
+    opacity: 0.92;
+  }
+
+  .aurum-btn-secondary {
+    background-color: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-weight: 600;
+  }
+
+  .aurum-btn-secondary:hover {
+    border-color: var(--border-strong);
+  }
+}
+
+@keyframes pulseLive {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.55;
+  }
+}
+
+.live-dot {
+  animation: pulseLive 1.8s ease-in-out infinite;
+}
